@@ -112,6 +112,7 @@
     }
     .stop-btn:hover { background: #555; }
     .stop-btn:disabled { opacity: 0.4; cursor: default; }
+    .stop-btn.active { background: #e94560; border-color: #e94560; }
 
     .tempo-group {
       display: flex;
@@ -190,10 +191,56 @@
     .voice-label-text { pointer-events: none; }
 
     /* Volume sliders per voice */
+    .voice-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
     .voice-volume {
-      width: 60px;
+      width: 70px;
       accent-color: inherit;
     }
+
+    /* Einspielen */
+    .rec-panel {
+      background: #16213e;
+      border-bottom: 1px solid #0f3460;
+      padding: 10px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rec-panel[hidden] { display: none; }
+    .rec-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+    .rec-btn {
+      background: #0f3460;
+      border: 1px solid #e94560;
+      color: #e0e0e0;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .rec-btn:disabled { opacity: 0.4; cursor: default; }
+    .rec-btn.recording { background: #e94560; }
+    .rec-level {
+      width: 100px;
+      height: 8px;
+      background: #0f3460;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    #rec-level-bar { height: 100%; width: 0; background: #98d982; transition: width 0.08s; }
+    .rec-note { font-weight: 700; font-size: 1.1rem; color: #e94560; min-width: 2.5em; }
+    .rec-info { color: #aaa; }
+    .rec-hint { font-size: 0.78rem; color: #777; line-height: 1.4; }
 
     /* Score container */
     #score-container {
@@ -268,6 +315,7 @@
   <button class="quick-load-btn" onclick="quickLoadFile('Musik was my first love.mvt2.mxl')" title="Schnell-Laden: Musik war meine erste Liebe (Satz 2)">
     🚀 2. Satz
   </button>
+  <button class="load-btn" onclick="toggleRecPanel()" title="Mit dem Instrument Noten einspielen">🎤 Einspielen</button>
   <input type="file" id="file-input" accept=".xml,.musicxml,.mxl" onchange="loadFile(event)">
   <span class="filename" id="filename">Keine Datei geladen</span>
 </header>
@@ -275,6 +323,7 @@
 <div class="transport">
   <button class="play-btn" id="play-btn" onclick="togglePlay()" disabled title="Abspielen / Pause">▶</button>
   <button class="stop-btn" id="stop-btn" onclick="stopPlayback()" disabled title="Stop">⏹</button>
+  <button class="stop-btn" id="loop-btn" onclick="toggleLoop()" title="Wiederholen (Dauerschleife)" aria-pressed="false">🔁</button>
 
   <div class="tempo-group">
     <label>Tempo</label>
@@ -292,29 +341,86 @@
     <label for="sound-select">Klang</label>
     <select id="sound-select" class="sound-select" onchange="changeSound(this.value)"
             title="Blechbläser-Klänge: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0) über midi-js-soundfonts">
-      <option value="brass" selected>Blechbläser (Trompete, Trompete, Posaune, Tuba)</option>
-      <option value="brass-soft">Blechbläser weich (Horn, Horn, Posaune, Tuba)</option>
+      <option value="brass" selected title="Trompete, Trompete, Posaune, Tuba">Blechbläser</option>
+      <option value="brass-soft" title="Horn, Horn, Posaune, Tuba">Blechbläser weich (Horn)</option>
       <option value="synth">Synthesizer</option>
     </select>
   </div>
 </div>
 
 <div class="voices" id="voice-controls">
-  <button class="voice-btn" data-voice="S" onclick="toggleVoice(this)" title="Sopran">
-    <span class="dot"></span><span class="voice-label-text">Sopran</span>
-  </button>
-  <button class="voice-btn" data-voice="A" onclick="toggleVoice(this)" title="Alt">
-    <span class="dot"></span><span class="voice-label-text">Alt</span>
-  </button>
-  <button class="voice-btn" data-voice="T" onclick="toggleVoice(this)" title="Tenor">
-    <span class="dot"></span><span class="voice-label-text">Tenor</span>
-  </button>
-  <button class="voice-btn" data-voice="B" onclick="toggleVoice(this)" title="Bass">
-    <span class="dot"></span><span class="voice-label-text">Bass</span>
-  </button>
-  <span style="color:#666;font-size:0.8rem;align-self:center;margin-left:4px">
-    Klick = stumm | Doppelklick = Solo
+  <span class="voice-group">
+    <button class="voice-btn" data-voice="S" onclick="toggleVoice(this)" title="Sopran">
+      <span class="dot"></span><span class="voice-label-text">Sopran</span>
+    </button>
+    <input type="range" class="voice-volume" data-vi="0" min="-20" max="12" value="0" step="1"
+           style="accent-color:#ff6b9d" oninput="setVoiceVolume(0, this.value)" title="Lautstärke Sopran" aria-label="Lautstärke Sopran">
   </span>
+  <span class="voice-group">
+    <button class="voice-btn" data-voice="A" onclick="toggleVoice(this)" title="Alt">
+      <span class="dot"></span><span class="voice-label-text">Alt</span>
+    </button>
+    <input type="range" class="voice-volume" data-vi="1" min="-20" max="12" value="0" step="1"
+           style="accent-color:#ffa07a" oninput="setVoiceVolume(1, this.value)" title="Lautstärke Alt" aria-label="Lautstärke Alt">
+  </span>
+  <span class="voice-group">
+    <button class="voice-btn" data-voice="T" onclick="toggleVoice(this)" title="Tenor">
+      <span class="dot"></span><span class="voice-label-text">Tenor</span>
+    </button>
+    <input type="range" class="voice-volume" data-vi="2" min="-20" max="12" value="0" step="1"
+           style="accent-color:#7ec8e3" oninput="setVoiceVolume(2, this.value)" title="Lautstärke Tenor" aria-label="Lautstärke Tenor">
+  </span>
+  <span class="voice-group">
+    <button class="voice-btn" data-voice="B" onclick="toggleVoice(this)" title="Bass">
+      <span class="dot"></span><span class="voice-label-text">Bass</span>
+    </button>
+    <input type="range" class="voice-volume" data-vi="3" min="-20" max="12" value="0" step="1"
+           style="accent-color:#98d982" oninput="setVoiceVolume(3, this.value)" title="Lautstärke Bass" aria-label="Lautstärke Bass">
+  </span>
+  <span style="color:#666;font-size:0.8rem;align-self:center;margin-left:4px">
+    Klick = stumm | Doppelklick = Solo | Regler = Lautstärke der Stimme
+  </span>
+</div>
+
+<div class="rec-panel" id="rec-panel" hidden>
+  <div class="rec-row">
+    <label>Takt
+      <select id="rec-time" class="sound-select">
+        <option value="4">4/4</option>
+        <option value="3">3/4</option>
+        <option value="2">2/4</option>
+        <option value="6">6/4</option>
+      </select>
+    </label>
+    <label>Tonart
+      <select id="rec-key" class="sound-select">
+        <option value="0">C-Dur / a-Moll</option>
+        <option value="-1">F-Dur / d-Moll</option>
+        <option value="-2">B-Dur / g-Moll</option>
+        <option value="-3">Es-Dur / c-Moll</option>
+        <option value="-4">As-Dur / f-Moll</option>
+        <option value="1">G-Dur / e-Moll</option>
+        <option value="2">D-Dur / h-Moll</option>
+        <option value="3">A-Dur / fis-Moll</option>
+      </select>
+    </label>
+    <label>Raster
+      <select id="rec-grid" class="sound-select">
+        <option value="1">Viertel</option>
+        <option value="2" selected>Achtel</option>
+        <option value="4">Sechzehntel</option>
+      </select>
+    </label>
+  </div>
+  <div class="rec-row">
+    <button class="rec-btn" id="rec-start" onclick="recStart()">● Aufnahme</button>
+    <button class="rec-btn" id="rec-stop" onclick="recStop()" disabled>■ Stopp</button>
+    <button class="rec-btn" id="rec-save" onclick="recSave()" disabled>💾 Speichern</button>
+    <div class="rec-level" title="Eingangspegel"><div id="rec-level-bar"></div></div>
+    <span id="rec-note" class="rec-note">–</span>
+    <span id="rec-info" class="rec-info"></span>
+  </div>
+  <p class="rec-hint">Tempo oben einstellen, dann „Aufnahme“: Nach einem Vorzähltakt zum Klick mitspielen, am besten mit Kopfhörern, damit das Mikrofon den Klick nicht hört. Die Noten werden klingend notiert. Danach kannst du sie abspielen und als MusicXML speichern.</p>
 </div>
 
 <div id="score-container">
@@ -371,6 +477,64 @@ let synths = [];         // aktive Klangerzeuger (PolySynth oder Sampler)
 let voiceVols = [];      // per-voice Tone.Volume nodes for live mute/solo
 let masterVol;
 let soundsReady = false; // true, sobald alle Samples geladen sind
+let loopEnabled = false; // Dauerschleife an/aus
+const voiceGains = [0, 0, 0, 0];   // Lautstärke je Stimme in dB
+
+// Einstellungen im Browser merken (Wiederholen, Stimm-Lautstärken)
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem('notenPlayerPrefs') || '{}');
+    if (Array.isArray(p.voiceGains)) {
+      p.voiceGains.forEach((g, i) => {
+        if (i < 4 && Number.isFinite(g)) voiceGains[i] = Math.max(-20, Math.min(12, g));
+      });
+    }
+    loopEnabled = !!p.loop;
+  } catch(e) {}
+  document.querySelectorAll('.voice-volume').forEach(el => {
+    el.value = voiceGains[parseInt(el.dataset.vi)];
+  });
+  updateLoopButton();
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem('notenPlayerPrefs', JSON.stringify({ voiceGains, loop: loopEnabled }));
+  } catch(e) {}
+}
+
+function setVoiceVolume(vi, val) {
+  voiceGains[vi] = parseFloat(val);
+  if (voiceVols[vi]) voiceVols[vi].volume.value = voiceGains[vi];
+  savePrefs();
+}
+
+function toggleLoop() {
+  loopEnabled = !loopEnabled;
+  updateLoopButton();
+  applyLoop();
+  savePrefs();
+}
+
+function updateLoopButton() {
+  const b = document.getElementById('loop-btn');
+  if (!b) return;
+  b.classList.toggle('active', loopEnabled);
+  b.setAttribute('aria-pressed', loopEnabled ? 'true' : 'false');
+  b.title = loopEnabled ? 'Wiederholen ist an' : 'Wiederholen (Dauerschleife)';
+}
+
+// Schleife über das ganze Stück. Das automatische Stoppen liegt hinter dem
+// Schleifenende und greift deshalb nur, wenn Wiederholen aus ist.
+function applyLoop() {
+  if (loopEnabled && totalDuration > 0) {
+    Tone.Transport.loopStart = 0;
+    Tone.Transport.loopEnd = totalDuration + 0.2;
+    Tone.Transport.loop = true;
+  } else {
+    Tone.Transport.loop = false;
+  }
+}
 
 // ── Init Tone.js ───────────────────────────────────────────────────────────
 function initAudio() {
@@ -378,7 +542,7 @@ function initAudio() {
   const masterStart = parseFloat(document.getElementById('master-vol').value);
   masterVol = new Tone.Volume(masterStart).toDestination();
   for (let i = 0; i < 4; i++) {
-    voiceVols.push(new Tone.Volume(0).connect(masterVol));
+    voiceVols.push(new Tone.Volume(voiceGains[i]).connect(masterVol));
   }
   buildInstruments(document.getElementById('sound-select').value);
   applyVoiceStates();
@@ -520,18 +684,21 @@ async function renderScore(content) {
   document.getElementById('empty-state').style.display = 'none';
   const canvas = document.getElementById('osmd-canvas');
   canvas.style.display = 'block';
-  canvas.innerHTML = '';
 
-  osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('osmd-canvas', {
-    autoResize: true,
-    backend: 'svg',
-    drawTitle: true,
-    drawSubtitle: true,
-    drawComposer: true,
-    drawCredits: true,
-    followCursor: true,
-    cursorsOptions: [{ type: 0, color: '#e94560', alpha: 0.5, follow: true }],
-  });
+  // Nur eine OSMD-Instanz verwenden: Jede Instanz zeichnet bei Größenänderung
+  // neu, mehrere würden sich im selben Container überlagern.
+  if (!osmd) {
+    osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay('osmd-canvas', {
+      autoResize: true,
+      backend: 'svg',
+      drawTitle: true,
+      drawSubtitle: true,
+      drawComposer: true,
+      drawCredits: true,
+      followCursor: true,
+      cursorsOptions: [{ type: 0, color: '#e94560', alpha: 0.5, follow: true }],
+    });
+  }
 
   // OSMD.load accepts: string (XML), ArrayBuffer, Blob, or Uint8Array (MXL)
   await osmd.load(content);
@@ -707,8 +874,10 @@ function startPlayback() {
     }, ev.time);
   });
 
-  // Auto-stop shortly after the last note ends.
+  // Auto-stop shortly after the last note ends (bei Wiederholen wird das
+  // Schleifenende vorher erreicht, dann stoppt nichts).
   Tone.Transport.scheduleOnce(() => { stopPlayback(); }, totalDuration + 0.3);
+  applyLoop();
 
   // Resume from where we paused. Setting seconds forward makes the Transport
   // skip past earlier scheduled events automatically.
@@ -859,6 +1028,462 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Escape') stopPlayback();
 });
 
+// ── Einspielen: Mikrofon → Noten ───────────────────────────────────────────
+// Stufe 1: einstimmig zum Klick einspielen, Töne erkennen (YIN, wie im
+// Stimmgerät der Posaunenchor-App), auf ein Raster runden, als MusicXML
+// anzeigen, abspielen und speichern.
+const REC_NAMES = ['C', 'Cis', 'D', 'Es', 'E', 'F', 'Fis', 'G', 'As', 'A', 'B', 'H'];
+const rec = {
+  on: false, ctx: null, stream: null, src: null, proc: null, sink: null,
+  chunks: [], nSamples: 0, sr: 44100, t0: null, tStart: 0, settings: null,
+  clickTimer: null, liveTimer: null, nextClick: 0, clickIdx: 0, xml: null, title: '',
+};
+
+function toggleRecPanel() {
+  const p = document.getElementById('rec-panel');
+  p.hidden = !p.hidden;
+}
+
+function recSettings() {
+  return {
+    bpm: parseInt(document.getElementById('tempo-slider').value),
+    beats: parseInt(document.getElementById('rec-time').value),
+    fifths: parseInt(document.getElementById('rec-key').value),
+    grid: parseInt(document.getElementById('rec-grid').value),   // Rastereinheiten pro Viertel
+  };
+}
+
+function recUI() {
+  document.getElementById('rec-start').disabled = rec.on;
+  document.getElementById('rec-start').classList.toggle('recording', rec.on);
+  document.getElementById('rec-stop').disabled = !rec.on;
+  document.getElementById('rec-save').disabled = rec.on || !rec.xml;
+  ['rec-time', 'rec-key', 'rec-grid', 'tempo-slider'].forEach(id => {
+    document.getElementById(id).disabled = rec.on;
+  });
+  if (!rec.on) {
+    document.getElementById('rec-level-bar').style.width = '0';
+    document.getElementById('rec-note').textContent = '–';
+  }
+}
+
+// Tonhöhe nach YIN (aus dem Stimmgerät übernommen); liefert {f: Hz oder 0, rms}
+function recPitch(buf, sr, fMin = 55) {
+  const N = buf.length;
+  let rms = 0;
+  for (let i = 0; i < N; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / N);
+  if (rms < 0.01) return { f: 0, rms };
+  const W = Math.floor(N / 2);
+  const tMin = Math.max(2, Math.floor(sr / 1400));
+  const tMax = Math.min(W - 1, Math.floor(sr / fMin));
+  const d = new Float32Array(tMax + 1), cm = new Float32Array(tMax + 1);
+  for (let tau = 1; tau <= tMax; tau++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+    d[tau] = s;
+  }
+  cm[0] = 1;
+  let run = 0;
+  for (let tau = 1; tau <= tMax; tau++) { run += d[tau]; cm[tau] = run > 0 ? d[tau] * tau / run : 1; }
+  let best = -1;
+  for (let tau = tMin; tau <= tMax; tau++) {
+    if (cm[tau] < 0.15) {
+      while (tau + 1 <= tMax && cm[tau + 1] < cm[tau]) tau++;
+      best = tau;
+      break;
+    }
+  }
+  if (best < 0) return { f: 0, rms };
+  let t = best;
+  if (t > 1 && t < tMax) {
+    const a = cm[t - 1], b = cm[t], c = cm[t + 1], den = a - 2 * b + c;
+    if (den !== 0) t += 0.5 * (a - c) / den;
+  }
+  return { f: sr / t, rms };
+}
+
+async function recStart() {
+  if (rec.on) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert('Dieser Browser gibt das Mikrofon hier nicht frei.');
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+  } catch(e) {
+    alert('Kein Zugriff auf das Mikrofon (' + e.name + ').\nBitte im Browser beim Schloss-/Mikrofon-Symbol erlauben.');
+    return;
+  }
+  if (isPlaying) stopPlayback();
+  await Tone.start();
+  const ctx = Tone.getContext().rawContext;
+  rec.ctx = ctx; rec.stream = stream; rec.sr = ctx.sampleRate;
+  rec.chunks = []; rec.nSamples = 0; rec.t0 = null;
+  rec.src = ctx.createMediaStreamSource(stream);
+  rec.proc = ctx.createScriptProcessor(2048, 1, 1);
+  rec.sink = ctx.createGain();
+  rec.sink.gain.value = 0;
+  rec.proc.onaudioprocess = (e) => {
+    if (!rec.on) return;
+    const data = e.inputBuffer.getChannelData(0);
+    // Zeitpunkt des ersten Samples (Audio-Uhr); spätere Blöcke zählen wir nur hoch
+    if (rec.t0 === null) rec.t0 = ctx.currentTime - data.length / ctx.sampleRate;
+    rec.chunks.push(new Float32Array(data));
+    rec.nSamples += data.length;
+  };
+  rec.src.connect(rec.proc);
+  rec.proc.connect(rec.sink);
+  rec.sink.connect(ctx.destination);
+
+  const s = recSettings();
+  rec.settings = s;
+  const beat = 60 / s.bpm;
+  rec.nextClick = ctx.currentTime + 0.3;
+  rec.tStart = rec.nextClick + s.beats * beat;   // erste Eins nach dem Vorzähltakt
+  rec.clickIdx = 0;
+  rec.on = true;
+  recScheduleClicks();
+  rec.clickTimer = setInterval(recScheduleClicks, 50);
+  rec.liveTimer = setInterval(recLive, 100);
+  recUI();
+}
+
+function recScheduleClicks() {
+  if (!rec.on) return;
+  const ctx = rec.ctx, s = rec.settings, beat = 60 / s.bpm;
+  while (rec.nextClick < ctx.currentTime + 0.2) {
+    recClick(rec.nextClick, rec.clickIdx % s.beats === 0, rec.clickIdx < s.beats);
+    rec.nextClick += beat;
+    rec.clickIdx++;
+  }
+}
+
+function recClick(t, accent, countIn) {
+  const ctx = rec.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = accent ? 1760 : 1320;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(countIn ? 0.5 : 0.3, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  o.connect(g);
+  g.connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.05);
+}
+
+function recTail(n) {
+  const out = new Float32Array(n);
+  let pos = n, k = rec.chunks.length - 1;
+  while (pos > 0 && k >= 0) {
+    const c = rec.chunks[k--];
+    const take = Math.min(pos, c.length);
+    out.set(c.subarray(c.length - take), pos - take);
+    pos -= take;
+  }
+  return out;
+}
+
+function recLive() {
+  if (!rec.on || rec.nSamples < 2048) return;
+  const r = recPitch(recTail(2048), rec.sr);
+  document.getElementById('rec-level-bar').style.width = Math.min(100, r.rms * 400) + '%';
+  document.getElementById('rec-note').textContent =
+    r.f ? REC_NAMES[((Math.round(69 + 12 * Math.log2(r.f / 440)) % 12) + 12) % 12] : '–';
+  const s = rec.settings, beat = 60 / s.bpm, now = rec.ctx.currentTime;
+  document.getElementById('rec-info').textContent = now < rec.tStart
+    ? 'Vorzählen … ' + Math.ceil((rec.tStart - now) / beat)
+    : 'Aufnahme läuft – Takt ' + (Math.floor((now - rec.tStart) / (beat * s.beats)) + 1);
+}
+
+function recStop() {
+  if (!rec.on) return;
+  rec.on = false;
+  clearInterval(rec.clickTimer);
+  clearInterval(rec.liveTimer);
+  try { rec.src.disconnect(); rec.proc.disconnect(); rec.sink.disconnect(); } catch(e) {}
+  rec.proc.onaudioprocess = null;
+  rec.stream.getTracks().forEach(t => t.stop());
+  const samples = new Float32Array(rec.nSamples);
+  let pos = 0;
+  rec.chunks.forEach(c => { samples.set(c, pos); pos += c.length; });
+  rec.chunks = [];
+  recUI();
+  document.getElementById('rec-info').textContent = 'Werte aus …';
+  setTimeout(() => recFinish(samples, rec.sr, rec.tStart - (rec.t0 ?? rec.tStart), rec.settings), 30);
+}
+
+async function recFinish(samples, sr, startOffset, s) {
+  const notes = recAnalyse(samples, sr, startOffset);
+  const q = recQuantize(notes, s);
+  if (!q.length) {
+    document.getElementById('rec-info').textContent = 'Keine Töne erkannt – lauter oder näher am Mikrofon spielen.';
+    return;
+  }
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  rec.title = `Einspielung ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  rec.fileName = `Einspielung_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.musicxml`;
+  rec.xml = recBuildXml(q, s, rec.title);
+  document.getElementById('filename').textContent = rec.fileName;
+  await renderScore(rec.xml);
+  recUI();
+  document.getElementById('rec-info').textContent = q.length + ' Noten erkannt – zum Anhören ▶ drücken.';
+  setStatus(rec.title + ' erstellt');
+}
+
+// Aufnahme → Liste {start, end, midi} in Sekunden ab der ersten Eins
+function recAnalyse(samples, sr, startOffset) {
+  // auf etwa 22 kHz heruntertakten, das reicht für Blech und spart Rechenzeit
+  let x = samples, fs = sr;
+  if (sr >= 44000) {
+    const m = Math.floor(samples.length / 2);
+    x = new Float32Array(m);
+    for (let i = 0; i < m; i++) x[i] = 0.5 * (samples[2 * i] + samples[2 * i + 1]);
+    fs = sr / 2;
+  }
+  const win = 1024, hop = 256;
+  const frames = [];
+  for (let pos = 0; pos + win <= x.length; pos += hop) {
+    const r = recPitch(x.subarray(pos, pos + win), fs);
+    frames.push({ t: (pos + win / 2) / fs, f: r.f, rms: r.rms });
+  }
+  if (!frames.length) return [];
+  const maxRms = Math.max(...frames.map(f => f.rms));
+  const thr = Math.max(0.01, 0.08 * maxRms);
+  const raw = frames.map(f => (f.f && f.rms >= thr && f.f >= 55 && f.f <= 1400)
+    ? 69 + 12 * Math.log2(f.f / 440) : null);
+  const rounded = raw.map(m => m === null ? null : Math.round(m));
+  const median = arr => { const a = arr.slice().sort((p, q) => p - q); return a[Math.floor(a.length / 2)]; };
+
+  // Glätten: Median über 5 Frames
+  const sm = rounded.map((_, i) => {
+    const w = rounded.slice(Math.max(0, i - 2), i + 3).filter(v => v !== null);
+    return (rounded[i] === null || w.length < 3) ? null : median(w);
+  });
+  // Oktavfehler (Oberton erkannt) gegen ein breiteres Umfeld korrigieren
+  const fixed = sm.map((v, i) => {
+    if (v === null) return null;
+    const w = sm.slice(Math.max(0, i - 7), i + 8).filter(u => u !== null);
+    const md = median(w);
+    return Math.abs(v - md) === 12 ? md : v;
+  });
+
+  // Abschnitte gleicher Tonhöhe
+  let segs = [];
+  let cur = null;
+  fixed.forEach((v, i) => {
+    if (cur && v === cur.p) { cur.i1 = i; return; }
+    if (cur) segs.push(cur);
+    cur = v === null ? null : { p: v, i0: i, i1: i };
+  });
+  if (cur) segs.push(cur);
+
+  // Neu angestoßene gleiche Töne an Lautstärke-Einbrüchen trennen
+  const minFrames = Math.max(3, Math.round(0.06 * fs / hop));
+  const split = [];
+  segs.forEach(sg => {
+    let a = sg.i0;
+    for (let i = sg.i0 + minFrames; i <= sg.i1 - minFrames; i++) {
+      const before = Math.max(...frames.slice(Math.max(a, i - 8), i).map(f => f.rms));
+      const after = Math.max(...frames.slice(i + 1, Math.min(sg.i1, i + 8) + 1).map(f => f.rms));
+      if (frames[i].rms < 0.5 * Math.min(before, after) && frames[i].rms <= frames[i - 1].rms && frames[i].rms <= frames[i + 1].rms) {
+        split.push({ p: sg.p, i0: a, i1: i - 1, artic: true });
+        a = i + 1;
+        i += minFrames;
+      }
+    }
+    split.push({ p: sg.p, i0: a, i1: sg.i1, artic: a !== sg.i0 });
+  });
+
+  // zu kurze Schnipsel verwerfen, durch Flackern getrennte gleiche Töne wieder verbinden
+  segs = split.filter(sg => sg.i1 - sg.i0 + 1 >= minFrames);
+  const level = (i0, i1) => Math.max(...frames.slice(i0, i1 + 1).map(f => f.rms));
+  const merged = [];
+  segs.forEach(sg => {
+    const last = merged[merged.length - 1];
+    // nur verbinden, wenn es dazwischen laut blieb (Erkennung geflackert),
+    // nicht bei einer Lücke durch neuen Anstoß
+    const gapLoud = last && sg.i0 - last.i1 > 1
+      ? Math.min(...frames.slice(last.i1 + 1, sg.i0).map(f => f.rms)) >= 0.5 * Math.min(level(last.i0, last.i1), level(sg.i0, sg.i1))
+      : true;
+    if (last && last.p === sg.p && !sg.artic && gapLoud && (sg.i0 - last.i1) * hop / fs < 0.08) {
+      last.i1 = sg.i1;
+    } else {
+      merged.push({ ...sg });
+    }
+  });
+
+  return merged.map(sg => {
+    const vals = raw.slice(sg.i0, sg.i1 + 1).filter(v => v !== null);
+    const midi = vals.length ? Math.round(median(vals)) : sg.p;
+    return {
+      start: frames[sg.i0].t - hop / 2 / fs - startOffset,
+      end: frames[sg.i1].t + hop / 2 / fs - startOffset,
+      midi: Math.abs(midi - sg.p) === 12 ? sg.p : midi,
+    };
+  });
+}
+
+// Sekunden → Rastereinheiten; kleine Lücken (Anstoß mit der Zunge) werden geschlossen
+function recQuantize(notes, s) {
+  const g = (60 / s.bpm) / s.grid;
+  const ns = notes.map(n => ({ ...n }));
+  for (let i = 0; i + 1 < ns.length; i++) {
+    if (ns[i + 1].start - ns[i].end < 0.6 * g) ns[i].end = ns[i + 1].start;
+  }
+  const out = [];
+  let prevEnd = 0;
+  ns.forEach(n => {
+    let qs = Math.round(n.start / g), qe = Math.round(n.end / g);
+    if (qe <= 0) return;                 // während des Vorzählens gespielt
+    qs = Math.max(qs, prevEnd, 0);
+    if (qe <= qs) qe = qs + 1;
+    out.push({ midi: n.midi, qs, qe });
+    prevEnd = qe;
+  });
+  return out;
+}
+
+// Tonname passend zur Tonart (Kreuz- oder B-Tonart)
+function recSpell(midi, fifths) {
+  const SHARP = [['C',0],['C',1],['D',0],['D',1],['E',0],['F',0],['F',1],['G',0],['G',1],['A',0],['A',1],['B',0]];
+  const FLAT  = [['C',0],['D',-1],['D',0],['E',-1],['E',0],['F',0],['G',-1],['G',0],['A',-1],['A',0],['B',-1],['B',0]];
+  const MIX   = [['C',0],['C',1],['D',0],['E',-1],['E',0],['F',0],['F',1],['G',0],['G',1],['A',0],['B',-1],['B',0]];
+  const table = fifths > 0 ? SHARP : (fifths < 0 ? FLAT : MIX);
+  const [step, alter] = table[((midi % 12) + 12) % 12];
+  return { step, alter, octave: Math.floor(midi / 12) - 1 };
+}
+
+function recBuildXml(q, s, title) {
+  const div = s.grid;                         // divisions pro Viertel
+  const M = s.beats * div;                    // Rastereinheiten pro Takt
+  const total = Math.max(1, Math.ceil(q[q.length - 1].qe / M)) * M;
+  // Zeitstrahl mit Pausen
+  const ev = [];
+  let t = 0;
+  q.forEach(n => {
+    if (n.qs > t) ev.push({ s: t, e: n.qs, midi: null });
+    ev.push({ s: n.qs, e: n.qe, midi: n.midi });
+    t = n.qe;
+  });
+  if (t < total) ev.push({ s: t, e: total, midi: null });
+
+  // darstellbare Längen in Vierteln (mit Punktierung)
+  const LEN = [[4, 'whole', 0], [3, 'half', 1], [2, 'half', 0], [1.5, 'quarter', 1], [1, 'quarter', 0],
+               [0.75, 'eighth', 1], [0.5, 'eighth', 0], [0.25, '16th', 0]]
+    .map(([ql, type, dot]) => ({ u: ql * div, type, dot }))
+    .filter(l => Number.isInteger(l.u) && l.u >= 1);
+  const pieces = len => {
+    const out = [];
+    while (len > 0) {
+      const l = LEN.find(x => x.u <= len) || { u: len, type: 'quarter', dot: 0 };
+      out.push(l);
+      len -= l.u;
+    }
+    return out;
+  };
+  const medianMidi = q.map(n => n.midi).sort((a, b) => a - b)[Math.floor(q.length / 2)];
+  const clef = medianMidi < 55 ? '<sign>F</sign><line>4</line>' : '<sign>G</sign><line>2</line>';
+  const esc = str => str.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  let body = '';
+  for (let m = 0; m * M < total; m++) {
+    const ms = m * M, me = ms + M;
+    body += `<measure number="${m + 1}">`;
+    if (m === 0) {
+      body += `<attributes><divisions>${div}</divisions><key><fifths>${s.fifths}</fifths></key>` +
+              `<time><beats>${s.beats}</beats><beat-type>4</beat-type></time><clef>${clef}</clef></attributes>` +
+              `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit>` +
+              `<per-minute>${s.bpm}</per-minute></metronome></direction-type><sound tempo="${s.bpm}"/></direction>`;
+    }
+    const inM = ev.filter(e => e.e > ms && e.s < me);
+    if (inM.length === 1 && inM[0].midi === null) {
+      body += `<note><rest measure="yes"/><duration>${M}</duration><voice>1</voice></note>`;
+    } else {
+      // erst alle Notenstücke des Takts sammeln, dann Balken setzen
+      const items = [];
+      inM.forEach(e => {
+        const a = Math.max(e.s, ms), b = Math.min(e.e, me);
+        const ps = pieces(b - a);
+        let pos = a - ms;
+        ps.forEach((p, k) => {
+          items.push({
+            pos, p, midi: e.midi,
+            tieStop: e.midi !== null && ((k > 0) || (k === 0 && e.s < ms)),
+            tieStart: e.midi !== null && ((k < ps.length - 1) || (k === ps.length - 1 && e.e > me)),
+            beams: [],
+          });
+          pos += p.u;
+        });
+      });
+      // Balken: Achtel/Sechzehntel innerhalb eines Viertelschlags verbinden
+      const beamable = it => it.midi !== null && (it.p.type === 'eighth' || it.p.type === '16th');
+      let i = 0;
+      while (i < items.length) {
+        if (!beamable(items[i])) { i++; continue; }
+        const beatNo = Math.floor(items[i].pos / div);
+        let j = i;
+        while (j + 1 < items.length && beamable(items[j + 1]) && Math.floor(items[j + 1].pos / div) === beatNo) j++;
+        if (j > i) {
+          for (let k = i; k <= j; k++) {
+            items[k].beams.push(k === i ? 'begin' : (k === j ? 'end' : 'continue'));
+          }
+          // zweiter Balken für Sechzehntel
+          for (let k = i; k <= j; k++) {
+            if (items[k].p.type !== '16th') continue;
+            const prev16 = k > i && items[k - 1].p.type === '16th';
+            const next16 = k < j && items[k + 1].p.type === '16th';
+            items[k].beams.push(prev16 && next16 ? 'continue' : prev16 ? 'end' : next16 ? 'begin'
+              : (k === i ? 'forward hook' : 'backward hook'));
+          }
+        }
+        i = j + 1;
+      }
+      items.forEach(it => {
+        const dot = it.p.dot ? '<dot/>' : '';
+        if (it.midi === null) {
+          body += `<note><rest/><duration>${it.p.u}</duration><voice>1</voice><type>${it.p.type}</type>${dot}</note>`;
+          return;
+        }
+        const sp = recSpell(it.midi, s.fifths);
+        const alter = sp.alter ? `<alter>${sp.alter}</alter>` : '';
+        let ties = '', tied = '';
+        if (it.tieStop) { ties += '<tie type="stop"/>'; tied += '<tied type="stop"/>'; }
+        if (it.tieStart) { ties += '<tie type="start"/>'; tied += '<tied type="start"/>'; }
+        const beams = it.beams.map((b, n) => `<beam number="${n + 1}">${b}</beam>`).join('');
+        body += `<note><pitch><step>${sp.step}</step>${alter}<octave>${sp.octave}</octave></pitch>` +
+                `<duration>${it.p.u}</duration>${ties}<voice>1</voice><type>${it.p.type}</type>${dot}` +
+                beams + (tied ? `<notations>${tied}</notations>` : '') + `</note>`;
+      });
+    }
+    if (me >= total) body += '<barline location="right"><bar-style>light-heavy</bar-style></barline>';
+    body += '</measure>';
+  }
+
+  return '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 3.1 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">' +
+    '<score-partwise version="3.1">' +
+    `<work><work-title>${esc(title)}</work-title></work>` +
+    // Stimmname ausgeblendet: ein langer Name vor dem System lässt OSMD die Takte zusammenquetschen
+    '<part-list><score-part id="P1"><part-name print-object="no">Einspielung (klingend)</part-name></score-part></part-list>' +
+    `<part id="P1">${body}</part></score-partwise>`;
+}
+
+function recSave() {
+  if (!rec.xml) return;
+  const blob = new Blob([rec.xml], { type: 'application/vnd.recordare.musicxml+xml' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = rec.fileName || 'Einspielung.musicxml';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+loadPrefs();
 setStatus('Bereit — lade eine MusicXML-Datei');
 </script>
 </body>
