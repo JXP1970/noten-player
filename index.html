@@ -131,6 +131,16 @@
       color: #e94560;
     }
 
+    .sound-select {
+      background: #0f3460;
+      color: #e0e0e0;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-size: 0.85rem;
+      max-width: 100%;
+    }
+
     /* Voice controls */
     .voices {
       background: #16213e;
@@ -277,6 +287,16 @@
     <input type="range" id="master-vol" min="-30" max="0" value="-6" style="width:80px;accent-color:#e94560"
            oninput="updateMasterVol(this.value)">
   </div>
+
+  <div class="tempo-group" style="margin-left:8px">
+    <label for="sound-select">Klang</label>
+    <select id="sound-select" class="sound-select" onchange="changeSound(this.value)"
+            title="Blechbläser-Klänge: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0) über midi-js-soundfonts">
+      <option value="brass" selected>Blechbläser (Trompete, Trompete, Posaune, Tuba)</option>
+      <option value="brass-soft">Blechbläser weich (Horn, Horn, Posaune, Tuba)</option>
+      <option value="synth">Synthesizer</option>
+    </select>
+  </div>
 </div>
 
 <div class="voices" id="voice-controls">
@@ -302,6 +322,7 @@
     <div class="icon">🎵</div>
     <p>Lade eine <strong>MusicXML-Datei</strong> (.xml, .musicxml)<br>um den Chorsatz anzuzeigen und abzuspielen.</p>
     <p class="hint">Tipp: MusicXML aus Audiveris, MuseScore, Sibelius oder Finale exportieren.</p>
+    <p class="hint">Blechbläser-Klänge: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0) über midi-js-soundfonts (Benjamin Gleitzman).</p>
   </div>
   <div id="osmd-canvas" style="display:none"></div>
 </div>
@@ -323,29 +344,96 @@ let totalDuration = 0;
 const mutedVoices = new Set();   // voice indices that are muted
 let soloVoice = null;            // null = no solo
 
-// Tone.js synths — one per voice (S, A, T, B)
+// Klangerzeuger — einer pro Stimme (S, A, T, B)
 const synthOptions = {
   oscillator: { type: 'triangle' },
   envelope: { attack: 0.02, decay: 0.1, sustain: 0.7, release: 0.4 }
 };
 
-let synths = [];
+// Blechbläser-Samples: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0),
+// als Einzeltöne bereitgestellt von midi-js-soundfonts (Benjamin Gleitzman).
+// Pro Instrument werden nur einige Stütztöne geladen; Tone.Sampler
+// transponiert die Töne dazwischen.
+const SAMPLE_BASE = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
+const SAMPLE_NOTES = {
+  trumpet:     ['E3', 'G3', 'Bb3', 'Db4', 'E4', 'G4', 'Bb4', 'Db5', 'E5', 'G5', 'Bb5'],
+  french_horn: ['A2', 'C3', 'Eb3', 'Gb3', 'A3', 'C4', 'Eb4', 'Gb4', 'A4', 'C5'],
+  trombone:    ['E2', 'G2', 'Bb2', 'Db3', 'E3', 'G3', 'Bb3', 'Db4', 'E4', 'G4'],
+  tuba:        ['D1', 'F1', 'Ab1', 'B1', 'D2', 'F2', 'Ab2', 'B2', 'D3', 'F3'],
+};
+// Klang-Auswahl → Instrument je Stimme (S, A, T, B); 'synth' = bisheriger Klang
+const SOUND_SETS = {
+  'brass':      ['trumpet', 'trumpet', 'trombone', 'tuba'],
+  'brass-soft': ['french_horn', 'french_horn', 'trombone', 'tuba'],
+};
+
+let synths = [];         // aktive Klangerzeuger (PolySynth oder Sampler)
 let voiceVols = [];      // per-voice Tone.Volume nodes for live mute/solo
 let masterVol;
+let soundsReady = false; // true, sobald alle Samples geladen sind
 
 // ── Init Tone.js ───────────────────────────────────────────────────────────
 function initAudio() {
-  if (synths.length) return;
+  if (voiceVols.length) return;
   const masterStart = parseFloat(document.getElementById('master-vol').value);
   masterVol = new Tone.Volume(masterStart).toDestination();
   for (let i = 0; i < 4; i++) {
-    const vv = new Tone.Volume(0).connect(masterVol);
-    const synth = new Tone.PolySynth(Tone.Synth, synthOptions).connect(vv);
-    voiceVols.push(vv);
-    synths.push(synth);
+    voiceVols.push(new Tone.Volume(0).connect(masterVol));
   }
+  buildInstruments(document.getElementById('sound-select').value);
   applyVoiceStates();
   setStatus('Audio bereit');
+}
+
+function createSampler(name) {
+  const urls = {};
+  SAMPLE_NOTES[name].forEach(n => { urls[n] = n + '.mp3'; });
+  return new Tone.Sampler({
+    urls,
+    baseUrl: SAMPLE_BASE + name + '-mp3/',
+    attack: 0.01,
+    release: 0.35,
+  });
+}
+
+// Baut die Klangerzeuger für die gewählte Klang-Einstellung neu auf.
+function buildInstruments(kind) {
+  synths.forEach(s => { try { s.releaseAll(); s.dispose(); } catch(e) {} });
+  synths = [];
+  const set = SOUND_SETS[kind];
+  for (let i = 0; i < 4; i++) {
+    const inst = set ? createSampler(set[i]) : new Tone.PolySynth(Tone.Synth, synthOptions);
+    inst.connect(voiceVols[i]);
+    synths.push(inst);
+  }
+  soundsReady = !set;
+  if (set) ensureSoundsLoaded();   // Samples schon vorab laden
+}
+
+// Wartet, bis alle Samples geladen sind. Klappt das nicht (z. B. offline),
+// wird auf den Synthesizer umgeschaltet, damit trotzdem etwas zu hören ist.
+async function ensureSoundsLoaded() {
+  if (soundsReady) return;
+  setStatus('Lade Blechbläser-Klänge …');
+  try {
+    await Tone.loaded();
+    soundsReady = true;
+    setStatus('Blechbläser-Klänge bereit');
+  } catch(e) {
+    console.error('Samples nicht ladbar:', e);
+    document.getElementById('sound-select').value = 'synth';
+    buildInstruments('synth');
+    setStatus('Blechbläser-Klänge nicht ladbar – Synthesizer wird verwendet');
+  }
+}
+
+async function changeSound(kind) {
+  if (!voiceVols.length) return;     // noch keine Datei geladen: wird bei initAudio übernommen
+  const wasPlaying = isPlaying;
+  if (wasPlaying) pausePlayback();
+  buildInstruments(kind);
+  await ensureSoundsLoaded();
+  if (wasPlaying) startPlayback();
 }
 
 // Mute/unmute each voice's volume node based on current mute/solo state.
@@ -549,6 +637,14 @@ function trackIndex(ve, trackMap) {
     voiceId = ve.ParentVoice?.VoiceId ?? 0;
   } catch(e) {}
 
+  // Bläsersatz mit einer Stimme pro System (z. B. Trompete 1, Trompete 2,
+  // Posaune 1, Posaune 2/Tuba): System → Stimme. Bei mehr als vier Systemen
+  // (z. B. zusätzliche Oberstimme) fallen die oberen Systeme in den Sopran.
+  const nStaves = osmd?.Sheet?.Staves?.length ?? 2;
+  if (nStaves >= 4) {
+    return Math.max(0, Math.min(3, staffId - (nStaves - 4)));
+  }
+
   const staff = Math.min(staffId, 1);            // only 2 staves matter
   if (!trackMap.has(staff)) trackMap.set(staff, new Map());
   const voicesOnStaff = trackMap.get(staff);
@@ -587,6 +683,7 @@ async function togglePlay() {
   if (isPlaying) {
     pausePlayback();
   } else {
+    await ensureSoundsLoaded();
     startPlayback();
   }
 }
