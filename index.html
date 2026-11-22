@@ -171,15 +171,51 @@
       border-radius: 50%;
     }
 
-    .voice-btn[data-voice="S"] { border-color: #ff6b9d; color: #ff6b9d; }
-    .voice-btn[data-voice="A"] { border-color: #ffa07a; color: #ffa07a; }
-    .voice-btn[data-voice="T"] { border-color: #7ec8e3; color: #7ec8e3; }
-    .voice-btn[data-voice="B"] { border-color: #98d982; color: #98d982; }
+    .voice-btn { border-color: var(--vc, #e0e0e0); color: var(--vc, #e0e0e0); background: transparent; }
+    .voice-btn .dot { background: var(--vc, #e0e0e0); }
+    .voices-empty { color: #666; font-size: 0.85rem; align-self: center; }
 
-    .voice-btn[data-voice="S"] .dot { background: #ff6b9d; }
-    .voice-btn[data-voice="A"] .dot { background: #ffa07a; }
-    .voice-btn[data-voice="T"] .dot { background: #7ec8e3; }
-    .voice-btn[data-voice="B"] .dot { background: #98d982; }
+    /* Üben: Passage, Vorzähler */
+    .practice {
+      background: #16213e;
+      border-bottom: 1px solid #0f3460;
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+    .practice input[type="number"] {
+      width: 4.2em;
+      background: #0f3460;
+      color: #e0e0e0;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 4px 6px;
+      font-size: 0.85rem;
+    }
+    .practice .small-btn {
+      background: #0f3460;
+      border: 1px solid #555;
+      color: #e0e0e0;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .practice .small-btn.active { border-color: #f5d76e; color: #f5d76e; }
+    .practice-hint { color: #666; font-size: 0.78rem; }
+    #osmd-canvas { position: relative; }
+    .passage-mark {
+      position: absolute;
+      background: rgba(245, 215, 110, 0.22);
+      border: 1px solid rgba(214, 170, 30, 0.7);
+      border-radius: 3px;
+      pointer-events: none;
+    }
+    .passage-mark.pending { background: rgba(126, 200, 227, 0.22); border-color: rgba(60, 150, 190, 0.8); }
 
     .voice-btn.muted {
       opacity: 0.35;
@@ -329,6 +365,15 @@
     <label>Tempo</label>
     <input type="range" id="tempo-slider" min="40" max="200" value="80" oninput="updateTempo(this.value)">
     <span id="tempo-display">80 BPM</span>
+    <select id="tempo-pct" class="sound-select" onchange="updateTempoPct(this.value)" title="Übetempo: Anteil vom eingestellten Tempo">
+      <option value="100" selected>100 %</option>
+      <option value="90">90 %</option>
+      <option value="80">80 %</option>
+      <option value="75">75 %</option>
+      <option value="70">70 %</option>
+      <option value="60">60 %</option>
+      <option value="50">50 %</option>
+    </select>
   </div>
 
   <div class="tempo-group" style="margin-left:8px">
@@ -348,38 +393,20 @@
   </div>
 </div>
 
+<div class="practice" id="practice-bar">
+  <label>Takte
+    <input type="number" id="pass-from" min="0" placeholder="von" onchange="setPassageFromInputs()" aria-label="Passage von Takt">
+  </label>
+  <label>bis
+    <input type="number" id="pass-to" min="0" placeholder="bis" onchange="setPassageFromInputs()" aria-label="Passage bis Takt">
+  </label>
+  <button class="small-btn" onclick="clearPassage()" title="Ganzes Stück abspielen">Ganzes Stück</button>
+  <button class="small-btn" id="countin-btn" onclick="toggleCountIn()" aria-pressed="false" title="Vor dem Abspielen einen Takt vorzählen">🥁 Vorzähler</button>
+  <span class="practice-hint" id="practice-hint">oder im Notenbild auf Anfangs- und Endtakt tippen</span>
+</div>
+
 <div class="voices" id="voice-controls">
-  <span class="voice-group">
-    <button class="voice-btn" data-voice="S" onclick="toggleVoice(this)" title="Sopran">
-      <span class="dot"></span><span class="voice-label-text">Sopran</span>
-    </button>
-    <input type="range" class="voice-volume" data-vi="0" min="-20" max="12" value="0" step="1"
-           style="accent-color:#ff6b9d" oninput="setVoiceVolume(0, this.value)" title="Lautstärke Sopran" aria-label="Lautstärke Sopran">
-  </span>
-  <span class="voice-group">
-    <button class="voice-btn" data-voice="A" onclick="toggleVoice(this)" title="Alt">
-      <span class="dot"></span><span class="voice-label-text">Alt</span>
-    </button>
-    <input type="range" class="voice-volume" data-vi="1" min="-20" max="12" value="0" step="1"
-           style="accent-color:#ffa07a" oninput="setVoiceVolume(1, this.value)" title="Lautstärke Alt" aria-label="Lautstärke Alt">
-  </span>
-  <span class="voice-group">
-    <button class="voice-btn" data-voice="T" onclick="toggleVoice(this)" title="Tenor">
-      <span class="dot"></span><span class="voice-label-text">Tenor</span>
-    </button>
-    <input type="range" class="voice-volume" data-vi="2" min="-20" max="12" value="0" step="1"
-           style="accent-color:#7ec8e3" oninput="setVoiceVolume(2, this.value)" title="Lautstärke Tenor" aria-label="Lautstärke Tenor">
-  </span>
-  <span class="voice-group">
-    <button class="voice-btn" data-voice="B" onclick="toggleVoice(this)" title="Bass">
-      <span class="dot"></span><span class="voice-label-text">Bass</span>
-    </button>
-    <input type="range" class="voice-volume" data-vi="3" min="-20" max="12" value="0" step="1"
-           style="accent-color:#98d982" oninput="setVoiceVolume(3, this.value)" title="Lautstärke Bass" aria-label="Lautstärke Bass">
-  </span>
-  <span style="color:#666;font-size:0.8rem;align-self:center;margin-left:4px">
-    Klick = stumm | Doppelklick = Solo | Regler = Lautstärke der Stimme
-  </span>
+  <span class="voices-empty">Die Stimmen erscheinen nach dem Laden einer Datei.</span>
 </div>
 
 <div class="rec-panel" id="rec-panel" hidden>
@@ -450,6 +477,13 @@ let totalDuration = 0;
 const mutedVoices = new Set();   // voice indices that are muted
 let soloVoice = null;            // null = no solo
 
+// Passage = gewählter Taktbereich {i0, i1} (Indizes in SourceMeasures), null = ganzes Stück
+let passage = null;
+let passPending = null;          // erster angetippter Takt, wartet auf den Endtakt
+// Gerade gespieltes Fenster: a/b = Anfang/Ende im Stück (s), countIn = Vorzähler (s)
+let playWindow = { a: 0, b: 0, countIn: 0, len: 0 };
+let clickSynth = null;
+
 // Klangerzeuger — einer pro Stimme (S, A, T, B)
 const synthOptions = {
   oscillator: { type: 'triangle' },
@@ -467,39 +501,48 @@ const SAMPLE_NOTES = {
   trombone:    ['E2', 'G2', 'Bb2', 'Db3', 'E3', 'G3', 'Bb3', 'Db4', 'E4', 'G4'],
   tuba:        ['D1', 'F1', 'Ab1', 'B1', 'D2', 'F2', 'Ab2', 'B2', 'D3', 'F3'],
 };
-// Klang-Auswahl → Instrument je Stimme (S, A, T, B); 'synth' = bisheriger Klang
-const SOUND_SETS = {
-  'brass':      ['trumpet', 'trumpet', 'trombone', 'tuba'],
-  'brass-soft': ['french_horn', 'french_horn', 'trombone', 'tuba'],
-};
+// Klang-Auswahl: 'brass', 'brass-soft' oder 'synth' (bisheriger Klang).
+// Welches Blechinstrument eine Stimme bekommt, ergibt sich aus ihrem Namen
+// bzw. ihrer Lage (siehe instrumentForVoice).
+const SOUND_KINDS = ['brass', 'brass-soft'];
+const MAX_VOICES = 8;
+const VOICE_COLORS_4 = ['#ff6b9d', '#ffa07a', '#7ec8e3', '#98d982'];
+const VOICE_COLORS = ['#ff6b9d', '#ffa07a', '#f5d76e', '#7ec8e3', '#b39ddb', '#98d982', '#80cbc4', '#e0e0e0'];
 
-let synths = [];         // aktive Klangerzeuger (PolySynth oder Sampler)
+let voices = [];         // [{name, median}] je Stimme in der geladenen Datei
+let synths = [];         // aktive Klangerzeuger (PolySynth oder Sampler), je Stimme
 let voiceVols = [];      // per-voice Tone.Volume nodes for live mute/solo
 let masterVol;
 let soundsReady = false; // true, sobald alle Samples geladen sind
 let loopEnabled = false; // Dauerschleife an/aus
-const voiceGains = [0, 0, 0, 0];   // Lautstärke je Stimme in dB
+let countInEnabled = false;  // vor dem Abspielen einen Takt vorzählen
+let tempoPct = 100;          // Übetempo in Prozent
+const voiceGains = new Array(MAX_VOICES).fill(0);   // Lautstärke je Stimme in dB
 
-// Einstellungen im Browser merken (Wiederholen, Stimm-Lautstärken)
+// Einstellungen im Browser merken (Wiederholen, Vorzähler, Übetempo, Stimm-Lautstärken)
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem('notenPlayerPrefs') || '{}');
     if (Array.isArray(p.voiceGains)) {
       p.voiceGains.forEach((g, i) => {
-        if (i < 4 && Number.isFinite(g)) voiceGains[i] = Math.max(-20, Math.min(12, g));
+        if (i < MAX_VOICES && Number.isFinite(g)) voiceGains[i] = Math.max(-20, Math.min(12, g));
       });
     }
     loopEnabled = !!p.loop;
+    countInEnabled = !!p.countIn;
+    if ([50, 60, 70, 75, 80, 90, 100].includes(p.tempoPct)) tempoPct = p.tempoPct;
   } catch(e) {}
-  document.querySelectorAll('.voice-volume').forEach(el => {
-    el.value = voiceGains[parseInt(el.dataset.vi)];
-  });
+  document.getElementById('tempo-pct').value = String(tempoPct);
   updateLoopButton();
+  updateCountInButton();
+  updateTempoDisplay();
 }
 
 function savePrefs() {
   try {
-    localStorage.setItem('notenPlayerPrefs', JSON.stringify({ voiceGains, loop: loopEnabled }));
+    localStorage.setItem('notenPlayerPrefs', JSON.stringify({
+      voiceGains, loop: loopEnabled, countIn: countInEnabled, tempoPct,
+    }));
   } catch(e) {}
 }
 
@@ -524,29 +567,62 @@ function updateLoopButton() {
   b.title = loopEnabled ? 'Wiederholen ist an' : 'Wiederholen (Dauerschleife)';
 }
 
-// Schleife über das ganze Stück. Das automatische Stoppen liegt hinter dem
-// Schleifenende und greift deshalb nur, wenn Wiederholen aus ist.
+// Schleife über das gerade gespielte Fenster (ganzes Stück oder Passage).
+// Der Vorzähler liegt vor dem Schleifenanfang und erklingt nur einmal. Das
+// automatische Stoppen liegt hinter dem Schleifenende und greift deshalb nur,
+// wenn Wiederholen aus ist.
 function applyLoop() {
-  if (loopEnabled && totalDuration > 0) {
-    Tone.Transport.loopStart = 0;
-    Tone.Transport.loopEnd = totalDuration + 0.2;
+  if (loopEnabled && playWindow.len > 0) {
+    Tone.Transport.loopStart = playWindow.countIn;
+    Tone.Transport.loopEnd = playWindow.countIn + playWindow.len + 0.2;
     Tone.Transport.loop = true;
   } else {
     Tone.Transport.loop = false;
   }
 }
 
+function toggleCountIn() {
+  countInEnabled = !countInEnabled;
+  updateCountInButton();
+  savePrefs();
+  if (isPlaying || playOffset > 0) stopPlayback();
+}
+
+function updateCountInButton() {
+  const b = document.getElementById('countin-btn');
+  b.classList.toggle('active', countInEnabled);
+  b.setAttribute('aria-pressed', countInEnabled ? 'true' : 'false');
+}
+
 // ── Init Tone.js ───────────────────────────────────────────────────────────
 function initAudio() {
-  if (voiceVols.length) return;
+  if (masterVol) return;
   const masterStart = parseFloat(document.getElementById('master-vol').value);
   masterVol = new Tone.Volume(masterStart).toDestination();
-  for (let i = 0; i < 4; i++) {
-    voiceVols.push(new Tone.Volume(voiceGains[i]).connect(masterVol));
-  }
-  buildInstruments(document.getElementById('sound-select').value);
-  applyVoiceStates();
   setStatus('Audio bereit');
+}
+
+// Sorgt für einen Lautstärke-Knoten je Stimme
+function ensureVoiceNodes(n) {
+  initAudio();
+  while (voiceVols.length < n) {
+    voiceVols.push(new Tone.Volume(voiceGains[voiceVols.length]).connect(masterVol));
+  }
+}
+
+// Instrument für eine Stimme: zuerst nach dem Namen, sonst nach der Lage
+function instrumentForVoice(v, kind) {
+  const n = (v.name || '').toLowerCase();
+  let inst;
+  if (/tuba|kontrabass|bass(?!.*posaune)/.test(n)) inst = 'tuba';
+  else if (/posaune|trombone|bariton|euphon|tenorhorn|tenor/.test(n)) inst = 'trombone';
+  else if (/horn/.test(n)) inst = 'french_horn';
+  else if (/trompete|trumpet|flügel|flugel|kornett|cornet|sopran|alt|oberstimme|melodie/.test(n)) inst = 'trumpet';
+  else if (v.median >= 60) inst = 'trumpet';
+  else if (v.median >= 45) inst = 'trombone';
+  else inst = 'tuba';
+  if (kind === 'brass-soft' && inst === 'trumpet') inst = 'french_horn';
+  return inst;
 }
 
 function createSampler(name) {
@@ -564,14 +640,16 @@ function createSampler(name) {
 function buildInstruments(kind) {
   synths.forEach(s => { try { s.releaseAll(); s.dispose(); } catch(e) {} });
   synths = [];
-  const set = SOUND_SETS[kind];
-  for (let i = 0; i < 4; i++) {
-    const inst = set ? createSampler(set[i]) : new Tone.PolySynth(Tone.Synth, synthOptions);
+  const useSamples = SOUND_KINDS.includes(kind);
+  ensureVoiceNodes(voices.length);
+  voices.forEach((v, i) => {
+    const inst = useSamples ? createSampler(instrumentForVoice(v, kind))
+                            : new Tone.PolySynth(Tone.Synth, synthOptions);
     inst.connect(voiceVols[i]);
     synths.push(inst);
-  }
-  soundsReady = !set;
-  if (set) ensureSoundsLoaded();   // Samples schon vorab laden
+  });
+  soundsReady = !useSamples || !voices.length;
+  if (!soundsReady) ensureSoundsLoaded();   // Samples schon vorab laden
 }
 
 // Wartet, bis alle Samples geladen sind. Klappt das nicht (z. B. offline),
@@ -592,7 +670,7 @@ async function ensureSoundsLoaded() {
 }
 
 async function changeSound(kind) {
-  if (!voiceVols.length) return;     // noch keine Datei geladen: wird bei initAudio übernommen
+  if (!voices.length) return;        // noch keine Datei geladen: wird beim Laden übernommen
   const wasPlaying = isPlaying;
   if (wasPlaying) pausePlayback();
   buildInstruments(kind);
@@ -707,8 +785,27 @@ async function renderScore(content) {
   // Enable cursor
   osmd.cursor.show();
 
+  // Tempo aus der Datei übernehmen, wenn sie eins angibt
+  const fileBpm = osmd.Sheet?.HasBPMInfo ? Math.round(osmd.Sheet.DefaultStartTempoInBpm) : 0;
+  if (fileBpm >= 40 && fileBpm <= 200) {
+    document.getElementById('tempo-slider').value = fileBpm;
+  }
+  updateTempoDisplay();
+
+  // Neue Datei: Passage, Stummschaltungen und Solo zurücksetzen
+  passage = null;
+  passPending = null;
+  mutedVoices.clear();
+  soloVoice = null;
+  document.getElementById('pass-from').value = '';
+  document.getElementById('pass-to').value = '';
+
   // Build playback data
   buildPlaybackData();
+  renderVoiceControls();
+  buildInstruments(document.getElementById('sound-select').value);
+  applyVoiceStates();
+  drawPassage();
 
   document.getElementById('play-btn').disabled = false;
   document.getElementById('stop-btn').disabled = false;
@@ -718,6 +815,12 @@ async function renderScore(content) {
 let noteEvents = [];  // [{time, duration, pitch, voiceIndex, noteObj}]
 
 let cursorSteps = [];  // [{time, step}] for visual cursor tracking
+let measureTimes = []; // [{num, start, end, beats, beatSec}] je Takt in Sekunden
+
+// Wirksames Tempo: eingestelltes Tempo × Übetempo
+function effectiveBpm() {
+  return parseInt(document.getElementById('tempo-slider').value) * tempoPct / 100;
+}
 
 function buildPlaybackData() {
   if (!osmd) return;
@@ -725,13 +828,31 @@ function buildPlaybackData() {
   cursorSteps = [];
   initAudio();
 
-  const bpm = parseInt(document.getElementById('tempo-slider').value);
+  const bpm = effectiveBpm();
+
+  // Taktanfänge und -längen (für Passage und Vorzähler)
+  measureTimes = osmd.Sheet.SourceMeasures.map(m => {
+    const start = wholeToSeconds(m.AbsoluteTimestamp.RealValue, bpm);
+    const ts = m.ActiveTimeSignature;
+    const num = ts?.Numerator || 4, den = ts?.Denominator || 4;
+    // Vorzähler-Schläge: im 6/8 usw. in punktierten Vierteln, sonst im Nenner
+    const compound = den === 8 && num % 3 === 0 && num > 3;
+    const beats = compound ? num / 3 : num;
+    const beatWhole = compound ? 3 / den : 1 / den;
+    return {
+      num: m.MeasureNumber,
+      start,
+      end: start + wholeToSeconds(m.Duration.RealValue, bpm),
+      beats,
+      beatSec: wholeToSeconds(beatWhole, bpm),
+    };
+  });
 
   // Walk the score via the cursor iterator. At each step it exposes the
-  // voice entries sounding at that timestamp. We map each distinct
-  // (staff, voice) track to a voice index 0..3 (S,A,T,B) in order of
-  // first appearance.
+  // voice entries sounding at that timestamp. Each (staff, voice) track is
+  // mapped to a voice index (see trackIndex).
   const trackMap = new Map();
+  const pitchesByVoice = [];
   osmd.cursor.reset();
   const it = osmd.cursor.Iterator;
   let step = 0;
@@ -769,6 +890,7 @@ function buildPlaybackData() {
             pitch: freq,
             voiceIndex: vi
           });
+          (pitchesByVoice[vi] = pitchesByVoice[vi] || []).push(69 + 12 * Math.log2(freq / 440));
         });
       });
     }
@@ -785,11 +907,45 @@ function buildPlaybackData() {
   } else {
     totalDuration = 0;
   }
+
+  // Stimmenliste: Namen aus der Datei bzw. Sopran/Alt/Tenor/Bass
+  const names = voiceNames();
+  const maxVi = noteEvents.reduce((m, e) => Math.max(m, e.voiceIndex), -1);
+  voices = [];
+  for (let i = 0; i <= maxVi; i++) {
+    const ps = (pitchesByVoice[i] || []).slice().sort((a, b) => a - b);
+    voices.push({ name: names[i] || ('Stimme ' + (i + 1)), median: ps.length ? ps[Math.floor(ps.length / 2)] : 60, used: ps.length > 0 });
+  }
 }
 
-// Map a voice entry to a stable voice index 0..3 (S,A,T,B).
+// Ein System pro Stimme (Bläsersatz) oder zweizeiliger Chorsatz?
+function perStaffMode() {
+  return (osmd?.Sheet?.Staves?.length ?? 2) >= 3;
+}
+
+function voiceNames() {
+  const staves = osmd?.Sheet?.Staves || [];
+  if (perStaffMode()) {
+    return staves.slice(0, MAX_VOICES).map((st, i) => {
+      const inst = st.ParentInstrument;
+      let name = inst?.Name || ('Stimme ' + (i + 1));
+      if (inst && inst.Staves && inst.Staves.length > 1) name += ' ' + (inst.Staves.indexOf(st) + 1);
+      return name;
+    });
+  }
+  if (staves.length === 1) {
+    const n = staves[0].ParentInstrument?.Name;
+    return [n || 'Stimme 1', 'Stimme 2'];
+  }
+  return ['Sopran', 'Alt', 'Tenor', 'Bass'];
+}
+
+// Map a voice entry to a stable voice index.
 //
-// Layout assumption (typical 2-staff SATB):
+// Bläsersatz mit drei oder mehr Systemen: jedes System ist eine Stimme
+// (Trompete 1, Trompete 2, Posaune 1, …), höchstens MAX_VOICES.
+//
+// Sonst (typischer zweizeiliger Chorsatz):
 //   staff 0 (treble): 1st voice = Sopran (0), further voices = Alt (1)
 //   staff 1 (bass):   1st voice = Tenor  (2), further voices = Bass (3)
 //
@@ -804,12 +960,8 @@ function trackIndex(ve, trackMap) {
     voiceId = ve.ParentVoice?.VoiceId ?? 0;
   } catch(e) {}
 
-  // Bläsersatz mit einer Stimme pro System (z. B. Trompete 1, Trompete 2,
-  // Posaune 1, Posaune 2/Tuba): System → Stimme. Bei mehr als vier Systemen
-  // (z. B. zusätzliche Oberstimme) fallen die oberen Systeme in den Sopran.
-  const nStaves = osmd?.Sheet?.Staves?.length ?? 2;
-  if (nStaves >= 4) {
-    return Math.max(0, Math.min(3, staffId - (nStaves - 4)));
+  if (perStaffMode()) {
+    return Math.max(0, Math.min(MAX_VOICES - 1, staffId));
   }
 
   const staff = Math.min(staffId, 1);            // only 2 staves matter
@@ -864,19 +1016,42 @@ function startPlayback() {
   isPlaying = true;
   document.getElementById('play-btn').textContent = '⏸';
 
-  // Schedule every note on the Transport timeline. ev.time is seconds from
-  // the start of the piece — i.e. Transport time. The callback receives the
-  // exact audio time to play the note at.
+  // Abspielfenster: ganzes Stück oder gewählte Passage (Sekunden im Stück),
+  // davor optional ein Vorzähltakt. Transport-Zeit = countIn + (Stückzeit − a).
+  const a = passage ? measureTimes[passage.i0].start : 0;
+  const b = passage ? measureTimes[passage.i1].end : totalDuration;
+  const firstMeasure = measureTimes[passage ? passage.i0 : 0];
+  const countIn = countInEnabled && firstMeasure ? firstMeasure.beats * firstMeasure.beatSec : 0;
+  playWindow = { a, b, countIn, len: b - a };
+
+  // Schedule every note of the window on the Transport timeline. The
+  // callback receives the exact audio time to play the note at.
   Tone.Transport.cancel();
   noteEvents.forEach(ev => {
+    if (ev.time < a - 1e-6 || ev.time >= b - 1e-6) return;
+    const dur = Math.min(ev.duration, (b - ev.time) * 0.98);
     Tone.Transport.schedule((time) => {
-      try { synths[ev.voiceIndex]?.triggerAttackRelease(ev.pitch, ev.duration, time); } catch(e) {}
-    }, ev.time);
+      try { synths[ev.voiceIndex]?.triggerAttackRelease(ev.pitch, dur, time); } catch(e) {}
+    }, countIn + ev.time - a);
   });
+
+  // Vorzähler-Klicks (erster Schlag betont)
+  if (countIn > 0) {
+    if (!clickSynth) {
+      clickSynth = new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.02 } });
+      clickSynth.volume.value = -8;
+      clickSynth.connect(masterVol);
+    }
+    for (let k = 0; k < firstMeasure.beats; k++) {
+      Tone.Transport.schedule((time) => {
+        try { clickSynth.triggerAttackRelease(k === 0 ? 1760 : 1320, 0.03, time); } catch(e) {}
+      }, k * firstMeasure.beatSec);
+    }
+  }
 
   // Auto-stop shortly after the last note ends (bei Wiederholen wird das
   // Schleifenende vorher erreicht, dann stoppt nichts).
-  Tone.Transport.scheduleOnce(() => { stopPlayback(); }, totalDuration + 0.3);
+  Tone.Transport.scheduleOnce(() => { stopPlayback(); }, countIn + (b - a) + 0.3);
   applyLoop();
 
   // Resume from where we paused. Setting seconds forward makes the Transport
@@ -888,13 +1063,29 @@ function startPlayback() {
   animateCursor();
 }
 
+// Transport-Zeit → Zeit im Stück (berücksichtigt Passage und Vorzähler)
+function pieceTime(transportSec) {
+  return playWindow.a + Math.max(0, transportSec - playWindow.countIn);
+}
+
+function measureAt(t) {
+  let idx = 0;
+  for (let i = 0; i < measureTimes.length; i++) {
+    if (measureTimes[i].start <= t + 1e-4) idx = i; else break;
+  }
+  return measureTimes[idx];
+}
+
 function animateCursor() {
   let lastStep = -1;
   function frame() {
     if (!isPlaying) return;
-    const elapsed = Tone.Transport.seconds;
-    document.getElementById('position-display').textContent =
-      formatTime(elapsed) + ' / ' + formatTime(totalDuration);
+    const tr = Tone.Transport.seconds;
+    const elapsed = pieceTime(tr);
+    const m = measureAt(elapsed);
+    document.getElementById('position-display').textContent = tr < playWindow.countIn
+      ? 'Vorzählen …'
+      : 'Takt ' + (m ? m.num : '') + ' · ' + formatTime(elapsed) + ' / ' + formatTime(totalDuration);
 
     // Find current cursor step
     let stepIdx = 0;
@@ -921,7 +1112,7 @@ function animateCursor() {
 function pausePlayback() {
   isPlaying = false;
   Tone.Transport.pause();
-  playOffset = Math.max(0, Math.min(Tone.Transport.seconds, totalDuration));
+  playOffset = Math.max(0, Math.min(Tone.Transport.seconds, playWindow.countIn + playWindow.len));
   document.getElementById('play-btn').textContent = '▶';
   releaseAllSynths();
 }
@@ -946,41 +1137,63 @@ function releaseAllSynths() {
 }
 
 // ── Voice toggles ──────────────────────────────────────────────────────────
-const voiceMap = { S: 0, A: 1, T: 2, B: 3 };
 let lastClickTime = {};
 
+// Knöpfe und Regler je Stimme der geladenen Datei
+function renderVoiceControls() {
+  const box = document.getElementById('voice-controls');
+  box.innerHTML = '';
+  const shown = voices.map((v, i) => ({ v, i })).filter(x => x.v.used);
+  if (!shown.length) {
+    box.innerHTML = '<span class="voices-empty">Keine Stimmen gefunden.</span>';
+    return;
+  }
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  shown.forEach(({ v, i }, k) => {
+    const col = shown.length <= 4 && voices.length <= 4 ? VOICE_COLORS_4[i] : VOICE_COLORS[i % VOICE_COLORS.length];
+    const g = document.createElement('span');
+    g.className = 'voice-group';
+    g.innerHTML =
+      `<button class="voice-btn" data-vi="${i}" style="--vc:${col}" onclick="toggleVoice(this)" title="${esc(v.name)}">` +
+      `<span class="dot"></span><span class="voice-label-text">${esc(v.name)}</span></button>` +
+      `<input type="range" class="voice-volume" data-vi="${i}" min="-20" max="12" value="${voiceGains[i]}" step="1"` +
+      ` style="accent-color:${col}" oninput="setVoiceVolume(${i}, this.value)" title="Lautstärke ${esc(v.name)}" aria-label="Lautstärke ${esc(v.name)}">`;
+    box.appendChild(g);
+  });
+  const hint = document.createElement('span');
+  hint.style.cssText = 'color:#666;font-size:0.8rem;align-self:center;margin-left:4px';
+  hint.textContent = 'Klick = stumm | Doppelklick = nur diese Stimme | Regler = Lautstärke';
+  box.appendChild(hint);
+  updateVoiceButtons();
+}
+
+function updateVoiceButtons() {
+  document.querySelectorAll('.voice-btn').forEach(b => {
+    const vi = parseInt(b.dataset.vi);
+    b.classList.toggle('solo', soloVoice === vi);
+    b.classList.toggle('muted', !isVoiceActive(vi));
+  });
+}
+
 function toggleVoice(btn) {
-  const voice = btn.dataset.voice;
-  const vi = voiceMap[voice];
+  const vi = parseInt(btn.dataset.vi);
   const now = Date.now();
-  const isDouble = (now - (lastClickTime[voice] || 0)) < 400;
-  lastClickTime[voice] = now;
+  const isDouble = (now - (lastClickTime[vi] || 0)) < 400;
+  lastClickTime[vi] = now;
 
   if (isDouble) {
-    // Double-click = solo toggle
-    if (soloVoice === vi) {
-      soloVoice = null;
-      document.querySelectorAll('.voice-btn').forEach(b => b.classList.remove('solo','muted'));
-    } else {
-      soloVoice = vi;
-      document.querySelectorAll('.voice-btn').forEach(b => {
-        const bvi = voiceMap[b.dataset.voice];
-        b.classList.toggle('solo', bvi === vi);
-        b.classList.toggle('muted', bvi !== vi);
-      });
-    }
+    // Double-click = solo toggle. Der erste Klick hat die Stimme gerade
+    // stummgeschaltet – das wird hier wieder aufgehoben.
+    mutedVoices.delete(vi);
+    soloVoice = (soloVoice === vi) ? null : vi;
   } else {
     // Single click = mute toggle (only if no solo active)
     if (soloVoice !== null) return;
-    if (mutedVoices.has(vi)) {
-      mutedVoices.delete(vi);
-      btn.classList.remove('muted');
-    } else {
-      mutedVoices.add(vi);
-      btn.classList.add('muted');
-    }
+    if (mutedVoices.has(vi)) mutedVoices.delete(vi);
+    else mutedVoices.add(vi);
   }
 
+  updateVoiceButtons();
   applyVoiceStates();
 }
 
@@ -990,19 +1203,156 @@ function isVoiceActive(vi) {
 }
 
 // ── Tempo ──────────────────────────────────────────────────────────────────
+function updateTempoDisplay() {
+  const base = parseInt(document.getElementById('tempo-slider').value);
+  document.getElementById('tempo-display').textContent = tempoPct === 100
+    ? base + ' BPM'
+    : base + ' BPM → ' + Math.round(base * tempoPct / 100);
+}
+
+// Tempo geändert: Zeiten neu berechnen, von vorn im Fenster beginnen
 function updateTempo(val) {
-  document.getElementById('tempo-display').textContent = val + ' BPM';
+  updateTempoDisplay();
   if (osmd) {
     const wasPlaying = isPlaying;
-    if (wasPlaying) pausePlayback();
+    stopPlayback();
     buildPlaybackData();
+    drawPassage();
     if (wasPlaying) startPlayback();
   }
+}
+
+function updateTempoPct(val) {
+  tempoPct = parseInt(val);
+  savePrefs();
+  updateTempo(document.getElementById('tempo-slider').value);
 }
 
 function updateMasterVol(val) {
   if (masterVol) masterVol.volume.value = parseFloat(val);
 }
+
+// ── Passage wählen ─────────────────────────────────────────────────────────
+function measureIndexByNumber(num, fromEnd) {
+  const list = osmd.Sheet.SourceMeasures;
+  if (fromEnd) {
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].MeasureNumber === num) return i;
+  } else {
+    for (let i = 0; i < list.length; i++) if (list[i].MeasureNumber === num) return i;
+  }
+  return -1;
+}
+
+function setPassage(i0, i1) {
+  if (!osmd) return;
+  const n = osmd.Sheet.SourceMeasures.length;
+  i0 = Math.max(0, Math.min(n - 1, i0));
+  i1 = Math.max(0, Math.min(n - 1, i1));
+  if (i1 < i0) [i0, i1] = [i1, i0];
+  passage = (i0 === 0 && i1 === n - 1) ? null : { i0, i1 };
+  passPending = null;
+  const ms = osmd.Sheet.SourceMeasures;
+  document.getElementById('pass-from').value = passage ? ms[i0].MeasureNumber : '';
+  document.getElementById('pass-to').value = passage ? ms[i1].MeasureNumber : '';
+  stopPlayback();
+  drawPassage();
+  setPracticeHint();
+}
+
+function setPassageFromInputs() {
+  if (!osmd) return;
+  const f = parseInt(document.getElementById('pass-from').value);
+  const t = parseInt(document.getElementById('pass-to').value);
+  const ms = osmd.Sheet.SourceMeasures;
+  if (!Number.isFinite(f) && !Number.isFinite(t)) { clearPassage(); return; }
+  let i0 = Number.isFinite(f) ? measureIndexByNumber(f, false) : 0;
+  let i1 = Number.isFinite(t) ? measureIndexByNumber(t, true) : ms.length - 1;
+  if (i0 < 0 || i1 < 0) {
+    setStatus('Diesen Takt gibt es nicht. Takte ' + ms[0].MeasureNumber + ' bis ' + ms[ms.length - 1].MeasureNumber + '.');
+    return;
+  }
+  setPassage(i0, i1);
+}
+
+function clearPassage() {
+  passage = null;
+  passPending = null;
+  document.getElementById('pass-from').value = '';
+  document.getElementById('pass-to').value = '';
+  stopPlayback();
+  drawPassage();
+  setPracticeHint();
+}
+
+function setPracticeHint() {
+  const h = document.getElementById('practice-hint');
+  if (!osmd) { h.textContent = 'oder im Notenbild auf Anfangs- und Endtakt tippen'; return; }
+  const ms = osmd.Sheet.SourceMeasures;
+  if (passPending !== null) h.textContent = 'Anfang Takt ' + ms[passPending].MeasureNumber + ' – jetzt den Endtakt antippen';
+  else if (passage) h.textContent = 'Passage Takt ' + ms[passage.i0].MeasureNumber + '–' + ms[passage.i1].MeasureNumber + ' · im Notenbild antippen zum Ändern';
+  else h.textContent = 'oder im Notenbild auf Anfangs- und Endtakt tippen';
+}
+
+// Rechtecke der Takte in Pixeln, relativ zu #osmd-canvas
+function measureRects() {
+  const canvas = document.getElementById('osmd-canvas');
+  const svg = canvas.querySelector('svg');
+  if (!osmd || !svg || !osmd.GraphicSheet) return [];
+  const cr = canvas.getBoundingClientRect(), sr = svg.getBoundingClientRect();
+  const ox = sr.left - cr.left, oy = sr.top - cr.top;
+  const unit = 10 * (osmd.zoom || 1);
+  return osmd.GraphicSheet.MeasureList.map((staffMeasures, i) => {
+    const ms = (staffMeasures || []).filter(Boolean);
+    if (!ms.length) return null;
+    const first = ms[0].PositionAndShape, last = ms[ms.length - 1].PositionAndShape;
+    const x = first.AbsolutePosition.x + first.BorderLeft;
+    const w = first.BorderRight - first.BorderLeft;
+    const top = first.AbsolutePosition.y + Math.min(first.BorderTop, -1);
+    const bottom = last.AbsolutePosition.y + Math.max(last.BorderBottom, 5);
+    return { i, left: ox + x * unit, top: oy + top * unit, width: w * unit, height: (bottom - top) * unit };
+  });
+}
+
+function drawPassage() {
+  const canvas = document.getElementById('osmd-canvas');
+  canvas.querySelectorAll('.passage-mark').forEach(el => el.remove());
+  const range = passPending !== null ? { i0: passPending, i1: passPending } : passage;
+  if (!range) return;
+  measureRects().forEach(r => {
+    if (!r || r.i < range.i0 || r.i > range.i1) return;
+    const d = document.createElement('div');
+    d.className = 'passage-mark' + (passPending !== null ? ' pending' : '');
+    d.style.left = r.left + 'px';
+    d.style.top = r.top + 'px';
+    d.style.width = r.width + 'px';
+    d.style.height = r.height + 'px';
+    canvas.appendChild(d);
+  });
+}
+
+// Antippen im Notenbild: erster Tipp = Anfang, zweiter Tipp = Ende
+document.getElementById('osmd-canvas').addEventListener('click', (e) => {
+  if (!osmd) return;
+  const cr = e.currentTarget.getBoundingClientRect();
+  const x = e.clientX - cr.left, y = e.clientY - cr.top;
+  const hit = measureRects().find(r => r && x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height);
+  if (!hit) return;
+  if (passPending === null) {
+    passPending = hit.i;
+    stopPlayback();
+    drawPassage();
+    setPracticeHint();
+  } else {
+    setPassage(passPending, hit.i);
+  }
+});
+
+// OSMD zeichnet bei Größenänderung neu – Markierung danach neu setzen
+let passageResizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(passageResizeTimer);
+  passageResizeTimer = setTimeout(drawPassage, 600);
+});
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function setStatus(msg) {
@@ -1046,7 +1396,7 @@ function toggleRecPanel() {
 
 function recSettings() {
   return {
-    bpm: parseInt(document.getElementById('tempo-slider').value),
+    bpm: Math.round(effectiveBpm()),
     beats: parseInt(document.getElementById('rec-time').value),
     fifths: parseInt(document.getElementById('rec-key').value),
     grid: parseInt(document.getElementById('rec-grid').value),   // Rastereinheiten pro Viertel
@@ -1058,7 +1408,7 @@ function recUI() {
   document.getElementById('rec-start').classList.toggle('recording', rec.on);
   document.getElementById('rec-stop').disabled = !rec.on;
   document.getElementById('rec-save').disabled = rec.on || !rec.xml;
-  ['rec-time', 'rec-key', 'rec-grid', 'tempo-slider'].forEach(id => {
+  ['rec-time', 'rec-key', 'rec-grid', 'tempo-slider', 'tempo-pct'].forEach(id => {
     document.getElementById(id).disabled = rec.on;
   });
   if (!rec.on) {
