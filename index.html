@@ -385,10 +385,21 @@
   <div class="tempo-group" style="margin-left:8px">
     <label for="sound-select">Klang</label>
     <select id="sound-select" class="sound-select" onchange="changeSound(this.value)"
-            title="Blechbläser-Klänge: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0) über midi-js-soundfonts">
+            title="Blechbläser-Klänge: FluidR3_GM (Frank Wen, CC BY 3.0) bzw. MusyngKite (CC BY-SA 3.0) über midi-js-soundfonts">
       <option value="brass" selected title="Trompete, Trompete, Posaune, Tuba">Blechbläser</option>
       <option value="brass-soft" title="Horn, Horn, Posaune, Tuba">Blechbläser weich (Horn)</option>
+      <option value="brass-mk" title="Andere Aufnahmen (MusyngKite): Trompete, Trompete, Posaune, Tuba">Blechbläser 2</option>
+      <option value="brass-soft-mk" title="Andere Aufnahmen (MusyngKite): Horn, Horn, Posaune, Tuba">Blechbläser 2 weich (Horn)</option>
       <option value="synth">Synthesizer</option>
+    </select>
+  </div>
+
+  <div class="tempo-group" style="margin-left:8px">
+    <label for="room-select">Raum</label>
+    <select id="room-select" class="sound-select" onchange="changeRoom(this.value)" title="Nachhall wie in einem Raum">
+      <option value="trocken">ohne Hall</option>
+      <option value="raum" selected>Gemeindehaus</option>
+      <option value="kirche">Kirche</option>
     </select>
   </div>
 </div>
@@ -455,7 +466,7 @@
     <div class="icon">🎵</div>
     <p>Lade eine <strong>MusicXML-Datei</strong> (.xml, .musicxml)<br>um den Chorsatz anzuzeigen und abzuspielen.</p>
     <p class="hint">Tipp: MusicXML aus Audiveris, MuseScore, Sibelius oder Finale exportieren.</p>
-    <p class="hint">Blechbläser-Klänge: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0) über midi-js-soundfonts (Benjamin Gleitzman).</p>
+    <p class="hint">Blechbläser-Klänge: FluidR3_GM-Soundfont (Frank Wen, CC BY 3.0) und MusyngKite-Soundfont (CC BY-SA 3.0) über midi-js-soundfonts (Benjamin Gleitzman).</p>
   </div>
   <div id="osmd-canvas" style="display:none"></div>
 </div>
@@ -494,7 +505,21 @@ const synthOptions = {
 // als Einzeltöne bereitgestellt von midi-js-soundfonts (Benjamin Gleitzman).
 // Pro Instrument werden nur einige Stütztöne geladen; Tone.Sampler
 // transponiert die Töne dazwischen.
-const SAMPLE_BASE = 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/';
+// Zweiter Klangsatz zum Vergleich: MusyngKite (CC BY-SA 3.0), ebenfalls über
+// midi-js-soundfonts. Gleiche Dateinamen, andere Aufnahmen.
+const SAMPLE_SETS = {
+  fluid: 'https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/',
+  mk:    'https://gleitz.github.io/midi-js-soundfonts/MusyngKite/',
+};
+// Raumklang: ohne, kleiner Raum (Gemeindehaus), Kirche
+const ROOMS = {
+  trocken: { decay: 0.6, wet: 0 },
+  raum:    { decay: 1.5, wet: 0.2 },
+  kirche:  { decay: 3.2, wet: 0.32 },
+};
+let roomKind = 'raum';
+let reverb = null;
+let voiceFilters = [];   // Klangfilter je Stimme: leise = dunkler, laut = heller
 const SAMPLE_NOTES = {
   trumpet:     ['E3', 'G3', 'Bb3', 'Db4', 'E4', 'G4', 'Bb4', 'Db5', 'E5', 'G5', 'Bb5'],
   french_horn: ['A2', 'C3', 'Eb3', 'Gb3', 'A3', 'C4', 'Eb4', 'Gb4', 'A4', 'C5'],
@@ -504,7 +529,8 @@ const SAMPLE_NOTES = {
 // Klang-Auswahl: 'brass', 'brass-soft' oder 'synth' (bisheriger Klang).
 // Welches Blechinstrument eine Stimme bekommt, ergibt sich aus ihrem Namen
 // bzw. ihrer Lage (siehe instrumentForVoice).
-const SOUND_KINDS = ['brass', 'brass-soft'];
+const SOUND_KINDS = ['brass', 'brass-soft', 'brass-mk', 'brass-soft-mk'];
+let soundKindPref = null;   // gemerkte Klang-Auswahl
 const MAX_VOICES = 8;
 const VOICE_COLORS_4 = ['#ff6b9d', '#ffa07a', '#7ec8e3', '#98d982'];
 const VOICE_COLORS = ['#ff6b9d', '#ffa07a', '#f5d76e', '#7ec8e3', '#b39ddb', '#98d982', '#80cbc4', '#e0e0e0'];
@@ -531,7 +557,11 @@ function loadPrefs() {
     loopEnabled = !!p.loop;
     countInEnabled = !!p.countIn;
     if ([50, 60, 70, 75, 80, 90, 100].includes(p.tempoPct)) tempoPct = p.tempoPct;
+    if (ROOMS[p.room]) roomKind = p.room;
+    if (SOUND_KINDS.includes(p.sound) || p.sound === 'synth') soundKindPref = p.sound;
   } catch(e) {}
+  const rs = document.getElementById('room-select'); if (rs) rs.value = roomKind;
+  if (soundKindPref) document.getElementById('sound-select').value = soundKindPref;
   document.getElementById('tempo-pct').value = String(tempoPct);
   updateLoopButton();
   updateCountInButton();
@@ -542,6 +572,7 @@ function savePrefs() {
   try {
     localStorage.setItem('notenPlayerPrefs', JSON.stringify({
       voiceGains, loop: loopEnabled, countIn: countInEnabled, tempoPct,
+      room: roomKind, sound: document.getElementById('sound-select').value,
     }));
   } catch(e) {}
 }
@@ -598,8 +629,33 @@ function updateCountInButton() {
 function initAudio() {
   if (masterVol) return;
   const masterStart = parseFloat(document.getElementById('master-vol').value);
-  masterVol = new Tone.Volume(masterStart).toDestination();
+  masterVol = new Tone.Volume(masterStart);
+  applyRoom();
   setStatus('Audio bereit');
+}
+
+// Raumhall hinter die Gesamtlautstärke schalten (neu aufbauen bei Wechsel)
+function applyRoom() {
+  if (!masterVol) return;
+  const r = ROOMS[roomKind] || ROOMS.raum;
+  const old = reverb;
+  try { masterVol.disconnect(); } catch(e) {}
+  if (r.wet > 0) {
+    reverb = new Tone.Reverb({ decay: r.decay, preDelay: 0.025, wet: r.wet });
+    masterVol.connect(reverb);
+    reverb.toDestination();
+  } else {
+    reverb = null;
+    masterVol.toDestination();
+  }
+  if (old) setTimeout(() => { try { old.dispose(); } catch(e) {} }, 4000);
+}
+
+function changeRoom(kind) {
+  if (!ROOMS[kind]) return;
+  roomKind = kind;
+  applyRoom();
+  savePrefs();
 }
 
 // Sorgt für einen Lautstärke-Knoten je Stimme
@@ -621,32 +677,40 @@ function instrumentForVoice(v, kind) {
   else if (v.median >= 60) inst = 'trumpet';
   else if (v.median >= 45) inst = 'trombone';
   else inst = 'tuba';
-  if (kind === 'brass-soft' && inst === 'trumpet') inst = 'french_horn';
+  if ((kind === 'brass-soft' || kind === 'brass-soft-mk') && inst === 'trumpet') inst = 'french_horn';
   return inst;
 }
 
-function createSampler(name) {
+function sampleSetFor(kind) { return /-mk$/.test(kind || '') ? 'mk' : 'fluid'; }
+
+function createSampler(name, set) {
   const urls = {};
   SAMPLE_NOTES[name].forEach(n => { urls[n] = n + '.mp3'; });
   return new Tone.Sampler({
     urls,
-    baseUrl: SAMPLE_BASE + name + '-mp3/',
-    attack: 0.01,
-    release: 0.35,
+    baseUrl: SAMPLE_SETS[set || 'fluid'] + name + '-mp3/',
+    attack: 0.02,       // weicher Einsatz
+    release: 0.45,      // Ausklingen statt hartem Abreißen
   });
 }
 
 // Baut die Klangerzeuger für die gewählte Klang-Einstellung neu auf.
+// Je Stimme: Klangerzeuger -> Filter (Klangfarbe nach Dynamik) -> Lautstärke.
 function buildInstruments(kind) {
   synths.forEach(s => { try { s.releaseAll(); s.dispose(); } catch(e) {} });
+  voiceFilters.forEach(f => { try { f.dispose(); } catch(e) {} });
   synths = [];
+  voiceFilters = [];
   const useSamples = SOUND_KINDS.includes(kind);
   ensureVoiceNodes(voices.length);
   voices.forEach((v, i) => {
-    const inst = useSamples ? createSampler(instrumentForVoice(v, kind))
+    const inst = useSamples ? createSampler(instrumentForVoice(v, kind), sampleSetFor(kind))
                             : new Tone.PolySynth(Tone.Synth, synthOptions);
-    inst.connect(voiceVols[i]);
+    const filt = new Tone.Filter({ type: 'lowpass', frequency: 6000, rolloff: -12, Q: 0.5 });
+    inst.connect(filt);
+    filt.connect(voiceVols[i]);
     synths.push(inst);
+    voiceFilters.push(filt);
   });
   soundsReady = !useSamples || !voices.length;
   if (!soundsReady) ensureSoundsLoaded();   // Samples schon vorab laden
@@ -669,7 +733,57 @@ async function ensureSoundsLoaded() {
   }
 }
 
+// ── Hörprobe für andere Seiten (Korrekturfenster der Probenverwaltung) ────
+// previewNotes([{name:'Sopran', notes:[{midi, start, dur}]}], bpm): start/dur
+// in Vierteln. Gleicher Klang und Raum wie beim Abspielen. Gibt false zurück,
+// wenn der Ton nicht gestartet werden kann (dann nimmt der Aufrufer Ersatz).
+let previewSamplers = {};
+async function previewNotes(stimmen, bpm) {
+  try {
+    await Tone.start();
+    if (Tone.context.state !== 'running') return false;
+    initAudio();
+    stopPreview();
+    const kind = document.getElementById('sound-select').value;
+    const useSamples = SOUND_KINDS.includes(kind);
+    const q = 60 / (bpm || 84);
+    const used = [];
+    stimmen.forEach((st, vi) => {
+      const v = { name: st.name, median: 60 };
+      const key = useSamples ? instrumentForVoice(v, kind) + '|' + sampleSetFor(kind) : 'synth';
+      if (!previewSamplers[key]) {
+        const inst = useSamples ? createSampler(instrumentForVoice(v, kind), sampleSetFor(kind))
+                                : new Tone.PolySynth(Tone.Synth, synthOptions);
+        inst.connect(masterVol);
+        previewSamplers[key] = inst;
+      }
+      used.push(previewSamplers[key]);
+    });
+    await Tone.loaded();
+    const t0 = Tone.now() + 0.08;
+    const detune = [3, -2, 2, -3];
+    stimmen.forEach((st, vi) => {
+      const inst = used[vi];
+      (st.notes || []).forEach(n => {
+        const f = 440 * Math.pow(2, (n.midi - 69) / 12) * Math.pow(2, detune[vi % 4] / 1200);
+        inst.triggerAttackRelease(f, Math.max(0.05, n.dur * q * 0.94), t0 + n.start * q + Math.random() * 0.01, 0.75);
+      });
+    });
+    return true;
+  } catch(e) {
+    console.error('Hörprobe:', e);
+    return false;
+  }
+}
+function stopPreview() {
+  Object.values(previewSamplers).forEach(s => { try { s.releaseAll(); } catch(e) {} });
+}
+window.previewNotes = previewNotes;
+window.stopPreview = stopPreview;
+
 async function changeSound(kind) {
+  savePrefs();
+  previewSamplers = {};              // Hörprobe mit dem neuen Klangsatz aufbauen
   if (!voices.length) return;        // noch keine Datei geladen: wird beim Laden übernommen
   const wasPlaying = isPlaying;
   if (wasPlaying) pausePlayback();
@@ -886,7 +1000,8 @@ function buildPlaybackData() {
           if (durSecs <= 0) return;
           noteEvents.push({
             time,
-            duration: durSecs * 0.92,
+            ts,
+            duration: durSecs * 0.94,
             pitch: freq,
             voiceIndex: vi
           });
@@ -916,7 +1031,78 @@ function buildPlaybackData() {
     const ps = (pitchesByVoice[i] || []).slice().sort((a, b) => a - b);
     voices.push({ name: names[i] || ('Stimme ' + (i + 1)), median: ps.length ? ps[Math.floor(ps.length / 2)] : 60, used: ps.length > 0 });
   }
+  applyExpression();
 }
+
+// ── Ausdruck: Dynamik aus den Noten, Betonung, kleine Ungenauigkeiten ──────
+// Lautstärke je Notenzeile aus p/mf/f (OSMD: InstantaneousDynamic.Volume,
+// p ≈ 0,47, mf ≈ 0,6, f ≈ 0,85) und Crescendo/Decrescendo (linear bis zum
+// nächsten Dynamikzeichen). Ohne Angabe gilt mf.
+function dynamicsCurves() {
+  const inst = [], cont = [];   // je Notenzeile
+  try {
+    osmd.Sheet.SourceMeasures.forEach(m => {
+      (m.StaffLinkedExpressions || []).forEach((arr, si) => {
+        (arr || []).forEach(me => {
+          const ts = me.AbsoluteTimestamp?.RealValue ?? 0;
+          if (me.InstantaneousDynamic && Number.isFinite(me.InstantaneousDynamic.Volume)) {
+            (inst[si] = inst[si] || []).push({ ts, vol: me.InstantaneousDynamic.Volume });
+          }
+          const c = me.StartingContinuousDynamic;
+          if (c) {
+            const end = c.EndMultiExpression?.AbsoluteTimestamp?.RealValue ?? ts;
+            (cont[si] = cont[si] || []).push({ a: ts, b: Math.max(end, ts + 0.25), up: c.DynamicType === 0 });
+          }
+        });
+      });
+    });
+  } catch(e) {}
+  inst.forEach(l => l && l.sort((x, y) => x.ts - y.ts));
+  return { inst, cont };
+}
+
+function volumeAt(curves, si, ts) {
+  // Notenzeile ohne eigene Zeichen: die der anderen Zeilen verwenden
+  let list = curves.inst[si], cl = curves.cont[si];
+  if (!list || !list.length) list = [].concat(...curves.inst.filter(Boolean)).sort((x, y) => x.ts - y.ts);
+  if (!cl || !cl.length) cl = [].concat(...curves.cont.filter(Boolean));
+  const at = t => { let v = 0.62; for (const p of list) { if (p.ts <= t + 1e-6) v = p.vol; else break; } return v; };
+  let v = at(ts);
+  for (const c of cl) {
+    if (ts > c.a + 1e-6 && ts < c.b + 0.5) {
+      const v0 = at(c.a);
+      const next = list.find(p => p.ts >= c.b - 1e-6);
+      const v1 = next ? next.vol : Math.max(0.3, Math.min(1, v0 + (c.up ? 0.2 : -0.2)));
+      const f = Math.min(1, (ts - c.a) / Math.max(0.01, c.b - c.a));
+      v = v0 + (v1 - v0) * f;
+    }
+  }
+  return v;
+}
+
+function staffOfVoice(vi) { return perStaffMode() ? vi : (vi < 2 ? 0 : 1); }
+
+function applyExpression() {
+  const curves = dynamicsCurves();
+  // feste kleine Verstimmung je Stimme (in Cent), wie bei echten Bläsern
+  const detune = [3, -2, 2, -3, 1, -1, 2, -2];
+  noteEvents.forEach(ev => {
+    let vol = volumeAt(curves, staffOfVoice(ev.voiceIndex), ev.ts ?? 0);
+    // Betonung: Taktanfang etwas stärker, dritte Zählzeit im 4er-Takt leicht
+    const m = measureTimes.find(x => ev.time >= x.start - 1e-6 && ev.time < x.end - 1e-6);
+    if (m && m.beatSec > 0) {
+      const pos = (ev.time - m.start) / m.beatSec;
+      if (Math.abs(pos) < 0.02) vol += 0.06;
+      else if (m.beats === 4 && Math.abs(pos - 2) < 0.02) vol += 0.025;
+      else if (Math.abs(pos - Math.round(pos)) > 0.02) vol -= 0.03;   // Nebennoten etwas leiser
+    }
+    ev.vel = Math.max(0.2, Math.min(1, vol));
+    ev.cents = detune[ev.voiceIndex % detune.length];
+  });
+}
+
+// Filterfrequenz (Klangfarbe) aus der Lautstärke: leise dunkler, laut heller
+function cutoffFor(vel) { return 900 + Math.pow(vel, 1.6) * 7000; }
 
 // Ein System pro Stimme (Bläsersatz) oder zweizeiliger Chorsatz?
 function perStaffMode() {
@@ -1030,8 +1216,14 @@ function startPlayback() {
   noteEvents.forEach(ev => {
     if (ev.time < a - 1e-6 || ev.time >= b - 1e-6) return;
     const dur = Math.min(ev.duration, (b - ev.time) * 0.98);
+    const vel = ev.vel ?? 0.7;
+    const pitch = ev.pitch * Math.pow(2, ((ev.cents || 0) + (Math.random() - 0.5) * 3) / 1200);
     Tone.Transport.schedule((time) => {
-      try { synths[ev.voiceIndex]?.triggerAttackRelease(ev.pitch, dur, time); } catch(e) {}
+      // kleine Ungenauigkeit im Einsatz (0–12 ms), wie beim Spielen
+      const t = time + Math.random() * 0.012;
+      try { voiceFilters[ev.voiceIndex]?.frequency.setValueAtTime(cutoffFor(vel), t); } catch(e) {}
+      // Anschlagstärke: mf bleibt etwa so laut wie bisher, p leiser, f lauter
+      try { synths[ev.voiceIndex]?.triggerAttackRelease(pitch, dur, t, Math.min(1, 0.3 + 0.75 * vel)); } catch(e) {}
     }, countIn + ev.time - a);
   });
 
