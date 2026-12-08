@@ -1318,7 +1318,8 @@ function stopPlayback() {
   document.getElementById('play-btn').textContent = '▶';
   releaseAllSynths();
   document.getElementById('position-display').textContent = '';
-  if (osmd) {
+  // Nach einem misslungenen Laden gibt es die OSMD-Instanz ohne Cursor
+  if (osmd && osmd.cursor) {
     osmd.cursor.reset();
     osmd.cursor.hide();
   }
